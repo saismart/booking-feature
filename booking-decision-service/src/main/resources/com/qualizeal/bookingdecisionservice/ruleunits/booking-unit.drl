@@ -1,0 +1,71 @@
+package com.qualizeal.bookingdecisionservice.ruleunits;
+
+unit BookingRuleUnit;
+
+import java.math.BigDecimal;
+
+rule "BRB001 - Customer Not Eligible"
+salience 100
+when
+    $b : /bookings[
+        status == "PENDING",
+        customerStatus != "ELIGIBLE"
+    ]
+then
+    $b.getReasons().add("Customer is not eligible for booking (status: " + $b.getCustomerStatus() + ")");
+    modify($b) {
+        setStatus("REJECTED")
+    };
+end
+
+rule "BRB002 - Flight Not Approved"
+salience 90
+when
+    $b : /bookings[
+        status == "PENDING",
+        customerStatus == "ELIGIBLE",
+        flightStatus != "APPROVED"
+    ]
+then
+    $b.getReasons().add("Flight availability not approved (status: " + $b.getFlightStatus() + ")");
+    modify($b) {
+        setStatus("REJECTED")
+    };
+end
+
+rule "BRB003 - Pricing Not Completed Or Invalid Fare"
+salience 80
+when
+    $b : /bookings[
+        status == "PENDING",
+        customerStatus == "ELIGIBLE",
+        flightStatus == "APPROVED",
+        pricingStatus != "COMPLETED" || finalFare == null || finalFare.compareTo(BigDecimal.ZERO) <= 0
+    ]
+then
+    if (!"COMPLETED".equals($b.getPricingStatus())) {
+        $b.getReasons().add("Pricing quote not completed (status: " + $b.getPricingStatus() + ")");
+    } else {
+        $b.getReasons().add("Pricing fare is missing or non-positive");
+    }
+    modify($b) {
+        setStatus("REJECTED")
+    };
+end
+
+rule "BRB004 - Approve Booking"
+salience 10
+when
+    $b : /bookings[
+        status == "PENDING",
+        customerStatus == "ELIGIBLE",
+        flightStatus == "APPROVED",
+        pricingStatus == "COMPLETED",
+        finalFare != null,
+        finalFare.compareTo(BigDecimal.ZERO) > 0
+    ]
+then
+    modify($b) {
+        setStatus("APPROVED")
+    };
+end
